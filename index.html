@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover" />
+  <title>Câmera com Moldura</title>
+  <style>
+    :root { --maxw: 900px; }
+    html,body { height:100%; margin:0; font-family:system-ui,Arial; background:#111; color:#fff; display:flex; justify-content:center; align-items:center; }
+    .wrap { width:100%; max-width:var(--maxw); position:relative; aspect-ratio:9/16; } /* ratio vertical */
+    video, canvas { width:100%; height:100%; object-fit:cover; border-radius:16px; display:block; }
+    .frame {
+      position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
+      image-rendering: auto;
+    }
+    .controls {
+      margin-top:12px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap;
+    }
+    button {
+      background:#e9e9e9; color:#111; border:0; padding:10px 14px; border-radius:10px; font-weight:600;
+    }
+    .small { padding:8px 10px; font-size:0.95rem; }
+  </style>
+</head>
+<body>
+  <div style="width:100%;max-width:960px;padding:16px;box-sizing:border-box;text-align:center">
+    <h2 style="margin:0 0 12px">Câmera com Moldura — Evento</h2>
+
+    <div class="wrap" id="viewport">
+      <video id="video" autoplay playsinline muted></video>
+      <img id="frameImg" class="frame" src="moldura.png" alt="moldura"/>
+    </div>
+
+    <div class="controls">
+      <button id="switchBtn" class="small">🔄 Trocar câmera</button>
+      <button id="snapBtn" class="small">📸 Tirar foto</button>
+      <a id="downloadLink" style="display:none"></a>
+    </div>
+
+    <p style="font-size:0.9rem;margin-top:10px;color:#ddd">
+      Permita a câmera quando o navegador pedir. Use o link neste site no celular para abrir a frente com sua moldura.
+    </p>
+  </div>
+
+<script>
+  const video = document.getElementById('video');
+  const snapBtn = document.getElementById('snapBtn');
+  const switchBtn = document.getElementById('switchBtn');
+  const downloadLink = document.getElementById('downloadLink');
+  const frameImg = document.getElementById('frameImg');
+
+  let currentStream = null;
+  let usingFront = true;
+
+  async function startCamera() {
+    if (currentStream) {
+      currentStream.getTracks().forEach(t => t.stop());
+      currentStream = null;
+    }
+
+    const constraints = {
+      video: {
+        facingMode: usingFront ? 'user' : 'environment',
+        width: { ideal: 1280 },
+        height: { ideal: 1920 }
+      },
+      audio: false
+    };
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      currentStream = stream;
+      video.srcObject = stream;
+    } catch (err) {
+      alert('Não foi possível acessar a câmera. Verifique permissões.');
+      console.error(err);
+    }
+  }
+
+  switchBtn.addEventListener('click', () => {
+    usingFront = !usingFront;
+    startCamera();
+  });
+
+  snapBtn.addEventListener('click', () => {
+    // cria um canvas do mesmo tamanho visível e desenha o vídeo + moldura
+    const vw = video.videoWidth || video.clientWidth;
+    const vh = video.videoHeight || video.clientHeight;
+    const canvas = document.createElement('canvas');
+    canvas.width = vw;
+    canvas.height = vh;
+    const ctx = canvas.getContext('2d');
+
+    // desenha o vídeo cobrindo tudo (centralizado/cropped) - imita object-fit:cover
+    const ratioVid = video.videoWidth / video.videoHeight || (canvas.width/canvas.height);
+    const ratioCanvas = canvas.width / canvas.height;
+    let sx = 0, sy = 0, sWidth = video.videoWidth, sHeight = video.videoHeight;
+
+    if (ratioVid > ratioCanvas) {
+      // vídeo mais largo -> cortar lados
+      const newW = video.videoHeight * ratioCanvas;
+      sx = (video.videoWidth - newW) / 2;
+      sWidth = newW;
+    } else {
+      // vídeo mais alto -> cortar cima/baixo
+      const newH = video.videoWidth / ratioCanvas;
+      sy = (video.videoHeight - newH) / 2;
+      sHeight = newH;
+    }
+
+    try {
+      ctx.drawImage(video, sx, sy, sWidth, sHeight, 0, 0, canvas.width, canvas.height);
+    } catch(e) {
+      // fallback simples
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    }
+
+    // desenha a moldura (espera carregar se necessário)
+    if (frameImg.complete) {
+      ctx.drawImage(frameImg, 0, 0, canvas.width, canvas.height);
+      finish();
+    } else {
+      frameImg.onload = () => {
+        ctx.drawImage(frameImg, 0, 0, canvas.width, canvas.height);
+        finish();
+      };
+    }
+
+    function finish() {
+      const dataUrl = canvas.toDataURL('image/png');
+      downloadLink.href = dataUrl;
+      downloadLink.download = 'foto-evento.png';
+      downloadLink.style.display = 'inline-block';
+      downloadLink.textContent = '⬇️ Baixar imagem';
+      // opcional: abrir em nova aba
+      // window.open(dataUrl, '_blank');
+    }
+  });
+
+  // iniciar ao carregar
+  startCamera();
+</script>
+</body>
+</html>
